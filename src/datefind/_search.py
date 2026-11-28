@@ -26,8 +26,8 @@ from datefind._resolvers import (
     DatePart,
     DatePrecision,
     MatchGroups,
+    is_two_digit_year,
     offset_date,
-    resolve_calendar_date,
     weekday_number,
 )
 
@@ -164,6 +164,9 @@ _PARTS_FINER_THAN_PRECISION: dict[DatePrecision, frozenset[DatePart]] = {
     "year": frozenset({"month", "day"}),
 }
 
+_YEAR_ONLY: frozenset[DatePart] = frozenset({"year"})
+_CENTURY_ONLY: frozenset[DatePart] = frozenset({"century"})
+
 
 def _inferred_parts(pattern: DatePattern, groups: MatchGroups) -> frozenset[DatePart]:
     """Find the parts of a match's date that the text does not give, so callers can judge how far to trust it.
@@ -175,18 +178,15 @@ def _inferred_parts(pattern: DatePattern, groups: MatchGroups) -> frozenset[Date
     Returns:
         frozenset[DatePart]: The filled-in parts.
     """
-    parts = set(_PARTS_FINER_THAN_PRECISION[pattern.precision])
+    parts = _PARTS_FINER_THAN_PRECISION[pattern.precision]
     year = groups.get("year")
-    # "of next month" counts from the reference day, so its year is worked out, not guessed
-    if (
-        year is None
-        and pattern.resolver is resolve_calendar_date
-        and groups.get("month_modifier") is None
-    ):
-        parts.add("year")
-    elif year is not None and len(year) == 2:  # noqa: PLR2004
-        parts.add("century")
-    return frozenset(parts)
+    # A month with no year takes the reference day's year. "of next month" names no month, so
+    # its year is worked out from the reference day, not guessed.
+    if year is None and (groups.get("month") or groups.get("month_name")):
+        return parts | _YEAR_ONLY
+    if year is not None and is_two_digit_year(year):
+        return parts | _CENTURY_ONLY
+    return parts
 
 
 def reference_day(now: dt.date | None, tz: dt.tzinfo) -> dt.date:
@@ -271,7 +271,7 @@ class _PrefixedDay:
         start: Where the date's match starts, including any weekday that agrees with it and any offset.
         claimed_start: Where the text the date accounts for starts. Differs from `start` only for a weekday that disagrees with the date, which is dropped rather than reported on its own.
         day: The date after any offset, or None when the offset lands on a day that does not exist.
-        alternatives: The other readings of the date after any offset, without any that a weekday rules out or that the offset moves onto a day that does not exist.
+        alternatives: The other readings after any offset, without any that a weekday rules out or that the offset moves onto a day that does not exist.
     """
 
     start: int
@@ -280,12 +280,11 @@ class _PrefixedDay:
     alternatives: tuple[dt.date, ...]
 
 
-def _read_prefixes(  # noqa: PLR0913
+def _read_prefixes(
     text: str,
     start: int,
     end: int,
-    day: dt.date,
-    alternatives: tuple[dt.date, ...],
+    readings: tuple[dt.date, ...],
     earliest: int,
     *,
     year_stated: bool,
@@ -296,8 +295,7 @@ def _read_prefixes(  # noqa: PLR0913
         text: The text being searched.
         start: Where the date match begins.
         end: Where the date match ends.
-        day: The date the match resolves to.
-        alternatives: The other dates the match can mean.
+        readings: The date the match resolves to, then each other date it can mean.
         earliest: The end of the last date already yielded, so no text belongs to two dates.
         year_stated: Whether the text gives the year. Without one the year is a guess, so a weekday that disagrees with the date still belongs to it.
 
@@ -314,13 +312,12 @@ def _read_prefixes(  # noqa: PLR0913
     ):
         claimed_start = weekday.start()
         named_weekday = weekday_number(weekday.group("weekday"))
-        if not year_stated or named_weekday == day.weekday():
+        agrees = named_weekday == readings[0].weekday()
+        if not year_stated or agrees:
             start = weekday.start()
         # A weekday that agrees with the date settles which reading the writer meant
-        if named_weekday == day.weekday():
-            alternatives = tuple(
-                other for other in alternatives if other.weekday() == named_weekday
-            )
+        if agrees:
+            readings = tuple(reading for reading in readings if reading.weekday() == named_weekday)
     offset = _match_ending_at(
         pattern=_OFFSET_PREFIX,
         text=text,
@@ -333,18 +330,18 @@ def _read_prefixes(  # noqa: PLR0913
         and _RANGE_CONTINUES.match(string=text, pos=end) is not None
     ):
         return _PrefixedDay(
-            start=start, claimed_start=claimed_start, day=day, alternatives=alternatives
+            start=start, claimed_start=claimed_start, day=readings[0], alternatives=readings[1:]
         )
     count, unit, direction = offset.group("count", "unit", "direction")
-    shifted = (
+    shifted = [
         offset_date(day=reading, count=count, unit=unit, direction=direction)
-        for reading in alternatives
-    )
+        for reading in readings
+    ]
     return _PrefixedDay(
         start=offset.start(),
         claimed_start=offset.start(),
-        day=offset_date(day=day, count=count, unit=unit, direction=direction),
-        alternatives=tuple(reading for reading in shifted if reading is not None),
+        day=shifted[0],
+        alternatives=tuple(reading for reading in shifted[1:] if reading is not None),
     )
 
 
@@ -418,8 +415,7 @@ def search_dates(
                 text=searched,
                 start=start,
                 end=end,
-                day=resolved,
-                alternatives=alternatives,
+                readings=(resolved, *alternatives),
                 earliest=previous_end,
                 year_stated=groups.get("year") is not None,
             )

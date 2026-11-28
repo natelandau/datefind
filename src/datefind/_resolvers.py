@@ -175,9 +175,14 @@ def expand_two_digit_year(two_digit_year: int, reference_year: int) -> int:
     return year
 
 
+def is_two_digit_year(year: str) -> bool:
+    """Check whether matched year text leaves out the century, which is then chosen from the reference day."""
+    return len(year) == 2  # noqa: PLR2004
+
+
 def _expand_year(year: str, today: date) -> int:
     """Read matched year text, giving a two-digit year the century closest to `today`."""
-    if len(year) == 2:  # noqa: PLR2004
+    if is_two_digit_year(year):
         return expand_two_digit_year(two_digit_year=int(year), reference_year=today.year)
     return int(year)
 
