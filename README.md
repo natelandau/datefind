@@ -102,6 +102,16 @@ Each `FoundDate` has these fields:
 - `match` - The text that matched, taken from the original text.
 - `span` - The start and end positions of `match` in the original text.
 - `precision` - The unit of time that the text names: `day`, `week`, `month`, `quarter`, `half`, or `year`.
+- `inferred` - The parts of `date` that the text does not give, as a `frozenset` of `DatePart` values. Use it to decide how far to trust a result.
+
+| `inferred` value | The text                                    | Example      |
+| ---------------- | ------------------------------------------- | ------------ |
+| `year`           | Has no year, so the year comes from `now`   | March 1      |
+| `century`        | Has a two-digit year, so the closest century is used | 3/5/24 |
+| `month`, `day`   | Names a quarter, half, or year              | Q1 2025      |
+| `day`            | Names a week or a month                     | March 2025   |
+
+A relative date such as `tomorrow` lists nothing for its year, because it comes from `now` by a rule and is not a guess.
 
 It also has these computed properties:
 
@@ -135,6 +145,7 @@ print(found.as_dict())
     "precision": "month",
     "match": "March 2024",
     "span": [8, 18],
+    "inferred": ["day"],
 }
 ```
 

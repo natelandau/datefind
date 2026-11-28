@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from tzlocal import get_localzone
 
 from datefind._fragments import FirstNumber
-from datefind._resolvers import DatePrecision
+from datefind._resolvers import DatePart, DatePrecision
 from datefind._search import FoundDate, FoundDateDict, search_dates
 
-__all__ = ["DatePrecision", "FoundDate", "FoundDateDict", "find_date", "find_dates"]
+__all__ = ["DatePart", "DatePrecision", "FoundDate", "FoundDateDict", "find_date", "find_dates"]
 
 
 def find_dates(

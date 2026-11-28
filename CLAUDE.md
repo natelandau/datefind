@@ -1,6 +1,6 @@
 # datefind
 
-Library that finds dates in free text. Public API: `find_dates`, `find_date`, `FoundDate`, and the `DatePrecision` and `FoundDateDict` types, exported from `src/datefind/__init__.py`. Every `_`-prefixed module is private.
+Library that finds dates in free text. Public API: `find_dates`, `find_date`, `FoundDate`, and the `DatePart`, `DatePrecision`, and `FoundDateDict` types, exported from `src/datefind/__init__.py`. Every `_`-prefixed module is private.
 
 ## Commands
 

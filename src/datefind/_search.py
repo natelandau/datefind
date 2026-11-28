@@ -17,10 +17,19 @@ from datefind._fragments import (
 from datefind._patterns import (
     BARE_WEEKDAY_PATTERN_NAME,
     PARTS_OF_YEAR,
+    DatePattern,
     compile_date_regex,
     pattern_table,
 )
-from datefind._resolvers import TIME_UNITS, DatePrecision, offset_date, weekday_number
+from datefind._resolvers import (
+    TIME_UNITS,
+    DatePart,
+    DatePrecision,
+    MatchGroups,
+    offset_date,
+    resolve_calendar_date,
+    weekday_number,
+)
 
 # A standalone "v" or "version" marks a version number ("v2.1.1500"), not a date. Checked
 # per match rather than inside the date regex, where the lookbehind slows every scan.
@@ -75,6 +84,7 @@ class FoundDateDict(TypedDict):
     precision: DatePrecision
     match: str
     span: list[int]
+    inferred: list[DatePart]
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +96,7 @@ class FoundDate:
         match (str): The specific text that matched the date pattern
         span (tuple[int, int]): The start and end positions of the match in the text
         precision (DatePrecision): The unit of time the text names: "day", "week", "month", "quarter", "half", or "year". An explicit period returns its first day ("March 2025" gives March 1). A period relative to the reference day returns the day one period away ("next month" on November 23 gives December 23)
+        inferred (frozenset[DatePart]): The parts of `date` that the text does not give: "year" when the year comes from the reference day ("March 1"), "century" when a two-digit year gets the closest century ("3/5/24"), and "month" or "day" when the text names only a longer period ("March 2025" gives {"day"})
         date (date): The calendar day of `datetime`
         value (str): The day and precision as one standard string: "2024-03-05", "2024-W10", "2024-03", "2024-Q1", "2024-H1", or "2024"
     """
@@ -94,6 +105,7 @@ class FoundDate:
     match: str
     span: tuple[int, int]
     precision: DatePrecision = "day"
+    inferred: frozenset[DatePart] = frozenset()
 
     @property
     def date(self) -> dt.date:
@@ -125,7 +137,7 @@ class FoundDate:
         """Convert the found date to plain values, for callers that store results or write JSON.
 
         Returns:
-            FoundDateDict: The standard string, the ISO date with no time or timezone, the precision, the matched text, and the span as a list.
+            FoundDateDict: The standard string, the ISO date with no time or timezone, the precision, the matched text, the span as a list, and the inferred parts as a sorted list.
         """
         return FoundDateDict(
             value=self.value,
@@ -133,7 +145,44 @@ class FoundDate:
             precision=self.precision,
             match=self.match,
             span=list(self.span),
+            inferred=sorted(self.inferred),
         )
+
+
+# The date of a period is its first day, so every part finer than the period is filled in
+_PARTS_FINER_THAN_PRECISION: dict[DatePrecision, frozenset[DatePart]] = {
+    "day": frozenset(),
+    # The Monday of a week sets its month, so only the day is filled in
+    "week": frozenset({"day"}),
+    "month": frozenset({"day"}),
+    "quarter": frozenset({"month", "day"}),
+    "half": frozenset({"month", "day"}),
+    "year": frozenset({"month", "day"}),
+}
+
+
+def _inferred_parts(pattern: DatePattern, groups: MatchGroups) -> frozenset[DatePart]:
+    """Find the parts of a match's date that the text does not give, so callers can judge how far to trust it.
+
+    Args:
+        pattern: The pattern that matched.
+        groups: The named groups of the match.
+
+    Returns:
+        frozenset[DatePart]: The filled-in parts.
+    """
+    parts = set(_PARTS_FINER_THAN_PRECISION[pattern.precision])
+    year = groups.get("year")
+    # "of next month" counts from the reference day, so its year is worked out, not guessed
+    if (
+        year is None
+        and pattern.resolver is resolve_calendar_date
+        and groups.get("month_modifier") is None
+    ):
+        parts.add("year")
+    elif year is not None and len(year) == 2:  # noqa: PLR2004
+        parts.add("century")
+    return frozenset(parts)
 
 
 def reference_day(now: dt.date | None, tz: dt.tzinfo) -> dt.date:
@@ -339,6 +388,7 @@ def search_dates(
             match=text[start:end],
             span=(start, end),
             precision=pattern.precision,
+            inferred=_inferred_parts(pattern=pattern, groups=groups),
         )
         if pattern.name == BARE_WEEKDAY_PATTERN_NAME:
             pending_weekday = found

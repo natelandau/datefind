@@ -16,6 +16,8 @@ TimeUnit: TypeAlias = Literal["day", "week", "month", "year"]
 # How much of the date the matched text pins down. A counted offset such as "3 months ago"
 # lands on one day; a named period such as "last month" names only the month.
 DatePrecision: TypeAlias = Literal[TimeUnit, "quarter", "half"]
+# "century" marks a two-digit year whose century was chosen, as distinct from a year taken from the reference day
+DatePart: TypeAlias = Literal["year", "century", "month", "day"]
 Direction: TypeAlias = Literal[-1, 1]
 TIME_UNITS: tuple[TimeUnit, ...] = get_args(TimeUnit)
 _TableValue = TypeVar("_TableValue")

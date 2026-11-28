@@ -470,11 +470,40 @@ def test_as_dict() -> None:
         "precision": "month",
         "match": "March 2024",
         "span": [8, 18],
+        "inferred": ["day"],
     }
 
     # When/Then: the dict holds plain values and survives a JSON round trip
     assert found.as_dict() == expected
     assert json.loads(json.dumps(found.as_dict())) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "inferred"),
+    [
+        ("2024-03-05", set()),
+        ("tomorrow", set()),
+        ("the 5th of next month", set()),
+        ("March 2025", {"day"}),
+        ("2024-W10", {"day"}),
+        ("next month", {"day"}),
+        ("Q1 2025", {"month", "day"}),
+        ("last year", {"month", "day"}),
+        ("March 1", {"year"}),
+        ("2 weeks after March 1", {"year"}),
+        ("3/5/24", {"century"}),
+        ("Jan 5 '24", {"century"}),
+        ("4Q23", {"century", "month", "day"}),
+    ],
+)
+def test_inferred_parts(text: str, inferred: set[str]) -> None:
+    """Verify a found date lists each part of its date that the text does not give."""
+    # When: finding the date
+    found = find_date(text=text, tz="UTC", now=date(2024, 3, 1))
+
+    # Then: it lists exactly the parts the text leaves out
+    assert found is not None
+    assert found.inferred == inferred
 
 
 @pytest.mark.parametrize(
