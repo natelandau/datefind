@@ -113,6 +113,8 @@ Each `FoundDate` has these fields:
 
 A relative date such as `tomorrow` lists nothing for its year, because it comes from `now` by a rule and is not a guess.
 
+- `alternatives` - The other real dates that the text can mean, as a tuple of `date`. A numeric date has an alternative when its month and day can swap. With `first="month"`, "3/5/24" gives March 5, 2024, and `alternatives` holds May 3, 2024. The tuple is empty when the text has one reading, for example "13/5/24", "3/3/24", or "2024-03-04". A weekday before the date that agrees with only one reading removes the other.
+
 It also has these computed properties:
 
 - `date` - The calendar day of `datetime`, as a `date`.
@@ -146,6 +148,7 @@ print(found.as_dict())
     "match": "March 2024",
     "span": [8, 18],
     "inferred": ["day"],
+    "alternatives": [],
 }
 ```
 

@@ -505,6 +505,7 @@ class DatePattern:
         resolver: The function that turns the match's named groups into a date.
         precision: How much of the date the matched text pins down.
         family: The shared pattern this entry belongs to, if any. Consecutive members of a family compile into one shared pattern.
+        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24").
     """
 
     name: str
@@ -512,6 +513,7 @@ class DatePattern:
     resolver: Resolver
     precision: DatePrecision
     family: str | None = None
+    swaps_month_and_day: bool = False
 
     @property
     def group_name(self) -> str:
@@ -643,6 +645,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=True,
         ),
         DatePattern(
             name="numeric_year_month",
@@ -677,6 +680,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=True,
         ),
         DatePattern(
             name=BARE_WEEKDAY_PATTERN_NAME,

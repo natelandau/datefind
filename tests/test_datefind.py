@@ -460,18 +460,39 @@ def test_find_dates(text, expected, debug):
         assert found.span == (0, len(text))
 
 
-def test_as_dict() -> None:
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Paid in March 2024.",
+            {
+                "value": "2024-03",
+                "date": "2024-03-01",
+                "precision": "month",
+                "match": "March 2024",
+                "span": [8, 18],
+                "inferred": ["day"],
+                "alternatives": [],
+            },
+        ),
+        (
+            "Paid on 3/5/2024.",
+            {
+                "value": "2024-03-05",
+                "date": "2024-03-05",
+                "precision": "day",
+                "match": "3/5/2024",
+                "span": [8, 16],
+                "inferred": [],
+                "alternatives": ["2024-05-03"],
+            },
+        ),
+    ],
+)
+def test_as_dict(text: str, expected: dict[str, object]) -> None:
     """Verify as_dict gives plain values that serialize to JSON."""
     # Given: a date found in text
-    found = next(find_dates(text="Paid in March 2024.", tz="UTC", now=date(2026, 11, 23)))
-    expected = {
-        "value": "2024-03",
-        "date": "2024-03-01",
-        "precision": "month",
-        "match": "March 2024",
-        "span": [8, 18],
-        "inferred": ["day"],
-    }
+    found = next(find_dates(text=text, tz="UTC", now=date(2026, 11, 23)))
 
     # When/Then: the dict holds plain values and survives a JSON round trip
     assert found.as_dict() == expected
@@ -504,6 +525,41 @@ def test_inferred_parts(text: str, inferred: set[str]) -> None:
     # Then: it lists exactly the parts the text leaves out
     assert found is not None
     assert found.inferred == inferred
+
+
+@pytest.mark.parametrize(
+    ("text", "first", "alternatives"),
+    [
+        ("3/5/24", "month", [date(2024, 5, 3)]),
+        ("3/5/2024", "month", [date(2024, 5, 3)]),
+        ("3/5/2024", "day", [date(2024, 3, 5)]),
+        ("01122024", "month", [date(2024, 12, 1)]),
+        ("01-02-03", "year", [date(2001, 3, 2)]),
+        ("13/5/24", "day", []),
+        ("3/3/24", "month", []),
+        ("2024-03-04", "month", []),
+        ("2024-03-04", "year", []),
+        ("20240304", "month", []),
+        ("March 5, 2024", "month", []),
+        ("03/2024", "month", []),
+        # A counted offset moves both readings
+        ("2 weeks after 03/04/2024", "month", [date(2024, 4, 17)]),
+        # March 4, 2024 is a Monday and April 3 is a Wednesday
+        ("Monday, 03/04/2024", "month", []),
+        ("Wednesday, 03/04/2024", "month", [date(2024, 4, 3)]),
+        ("Friday, 03/04/2024", "month", [date(2024, 4, 3)]),
+    ],
+)
+def test_alternative_readings(
+    text: str, first: Literal["month", "day", "year"], alternatives: list[date]
+) -> None:
+    """Verify a numeric date lists each other real date the text can mean."""
+    # When: finding the date
+    found = find_date(text=text, first=first, tz="UTC", now=date(2024, 3, 1))
+
+    # Then: it lists every other reading that is a real, different date
+    assert found is not None
+    assert list(found.alternatives) == alternatives
 
 
 @pytest.mark.parametrize(
