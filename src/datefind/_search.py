@@ -17,10 +17,19 @@ from datefind._fragments import (
 from datefind._patterns import (
     BARE_WEEKDAY_PATTERN_NAME,
     PARTS_OF_YEAR,
+    DatePattern,
     compile_date_regex,
     pattern_table,
 )
-from datefind._resolvers import TIME_UNITS, DatePrecision, offset_date, weekday_number
+from datefind._resolvers import (
+    TIME_UNITS,
+    DatePart,
+    DatePrecision,
+    MatchGroups,
+    is_two_digit_year,
+    offset_date,
+    weekday_number,
+)
 
 # A standalone "v" or "version" marks a version number ("v2.1.1500"), not a date. Checked
 # per match rather than inside the date regex, where the lookbehind slows every scan.
@@ -75,6 +84,8 @@ class FoundDateDict(TypedDict):
     precision: DatePrecision
     match: str
     span: list[int]
+    inferred: list[DatePart]
+    alternatives: list[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +97,8 @@ class FoundDate:
         match (str): The specific text that matched the date pattern
         span (tuple[int, int]): The start and end positions of the match in the text
         precision (DatePrecision): The unit of time the text names: "day", "week", "month", "quarter", "half", or "year". An explicit period returns its first day ("March 2025" gives March 1). A period relative to the reference day returns the day one period away ("next month" on November 23 gives December 23)
+        inferred (frozenset[DatePart]): The parts of `date` that the text does not give: "year" when the year comes from the reference day ("March 1"), "century" when a two-digit year gets the closest century ("3/5/24"), and "month" or "day" when the text names only a longer period ("March 2025" gives {"day"})
+        alternatives (tuple[date, ...]): The other real dates the text can mean, when the month and day of a numeric date can swap ("3/5/24" with first="month" gives May 3, 2024). Empty when the text has one reading
         date (date): The calendar day of `datetime`
         value (str): The day and precision as one standard string: "2024-03-05", "2024-W10", "2024-03", "2024-Q1", "2024-H1", or "2024"
     """
@@ -94,6 +107,8 @@ class FoundDate:
     match: str
     span: tuple[int, int]
     precision: DatePrecision = "day"
+    inferred: frozenset[DatePart] = frozenset()
+    alternatives: tuple[dt.date, ...] = ()
 
     @property
     def date(self) -> dt.date:
@@ -125,7 +140,7 @@ class FoundDate:
         """Convert the found date to plain values, for callers that store results or write JSON.
 
         Returns:
-            FoundDateDict: The standard string, the ISO date with no time or timezone, the precision, the matched text, and the span as a list.
+            FoundDateDict: The standard string, the ISO date with no time or timezone, the precision, the matched text, the span as a list, the inferred parts as a sorted list, and the other readings as ISO dates.
         """
         return FoundDateDict(
             value=self.value,
@@ -133,7 +148,45 @@ class FoundDate:
             precision=self.precision,
             match=self.match,
             span=list(self.span),
+            inferred=sorted(self.inferred),
+            alternatives=[day.isoformat() for day in self.alternatives],
         )
+
+
+# Text that names only a period gives none of the parts finer than that period
+_PARTS_FINER_THAN_PRECISION: dict[DatePrecision, frozenset[DatePart]] = {
+    "day": frozenset(),
+    # The day within a week also sets its month, so only the day is filled in
+    "week": frozenset({"day"}),
+    "month": frozenset({"day"}),
+    "quarter": frozenset({"month", "day"}),
+    "half": frozenset({"month", "day"}),
+    "year": frozenset({"month", "day"}),
+}
+
+_YEAR_ONLY: frozenset[DatePart] = frozenset({"year"})
+_CENTURY_ONLY: frozenset[DatePart] = frozenset({"century"})
+
+
+def _inferred_parts(pattern: DatePattern, groups: MatchGroups) -> frozenset[DatePart]:
+    """Find the parts of a match's date that the text does not give, so callers can judge how far to trust it.
+
+    Args:
+        pattern: The pattern that matched.
+        groups: The named groups of the match.
+
+    Returns:
+        frozenset[DatePart]: The filled-in parts.
+    """
+    parts = _PARTS_FINER_THAN_PRECISION[pattern.precision]
+    year = groups.get("year")
+    # A month with no year takes the reference day's year. "of next month" names no month, so
+    # its year is worked out from the reference day, not guessed.
+    if year is None and (groups.get("month") or groups.get("month_name")):
+        return parts | _YEAR_ONLY
+    if year is not None and is_two_digit_year(year):
+        return parts | _CENTURY_ONLY
+    return parts
 
 
 def reference_day(now: dt.date | None, tz: dt.tzinfo) -> dt.date:
@@ -218,15 +271,23 @@ class _PrefixedDay:
         start: Where the date's match starts, including any weekday that agrees with it and any offset.
         claimed_start: Where the text the date accounts for starts. Differs from `start` only for a weekday that disagrees with the date, which is dropped rather than reported on its own.
         day: The date after any offset, or None when the offset lands on a day that does not exist.
+        alternatives: The other readings after any offset, without any that a weekday rules out or that the offset moves onto a day that does not exist.
     """
 
     start: int
     claimed_start: int
     day: dt.date | None
+    alternatives: tuple[dt.date, ...]
 
 
 def _read_prefixes(
-    text: str, start: int, end: int, day: dt.date, earliest: int, *, year_stated: bool
+    text: str,
+    start: int,
+    end: int,
+    readings: tuple[dt.date, ...],
+    earliest: int,
+    *,
+    year_stated: bool,
 ) -> _PrefixedDay:
     """Read a weekday ("Friday, Jan 5") and a counted offset ("2 weeks after Jan 5") before a calendar day.
 
@@ -234,12 +295,12 @@ def _read_prefixes(
         text: The text being searched.
         start: Where the date match begins.
         end: Where the date match ends.
-        day: The date the match resolves to.
+        readings: The date the match resolves to, then each other date it can mean.
         earliest: The end of the last date already yielded, so no text belongs to two dates.
         year_stated: Whether the text gives the year. Without one the year is a guess, so a weekday that disagrees with the date still belongs to it.
 
     Returns:
-        _PrefixedDay: The date with its extended start and any offset applied.
+        _PrefixedDay: The date and its other readings with the extended start and any offset applied.
     """
     claimed_start = start
     if weekday := _match_ending_at(
@@ -250,8 +311,13 @@ def _read_prefixes(
         earliest=earliest,
     ):
         claimed_start = weekday.start()
-        if not year_stated or weekday_number(weekday.group("weekday")) == day.weekday():
+        named_weekday = weekday_number(weekday.group("weekday"))
+        agrees = named_weekday == readings[0].weekday()
+        if not year_stated or agrees:
             start = weekday.start()
+        # A weekday that agrees with the date settles which reading the writer meant
+        if agrees:
+            readings = tuple(reading for reading in readings if reading.weekday() == named_weekday)
     offset = _match_ending_at(
         pattern=_OFFSET_PREFIX,
         text=text,
@@ -263,17 +329,41 @@ def _read_prefixes(
         offset.group("direction").lower() == "from"
         and _RANGE_CONTINUES.match(string=text, pos=end) is not None
     ):
-        return _PrefixedDay(start=start, claimed_start=claimed_start, day=day)
+        return _PrefixedDay(
+            start=start, claimed_start=claimed_start, day=readings[0], alternatives=readings[1:]
+        )
+    count, unit, direction = offset.group("count", "unit", "direction")
+    shifted = [
+        offset_date(day=reading, count=count, unit=unit, direction=direction)
+        for reading in readings
+    ]
     return _PrefixedDay(
         start=offset.start(),
         claimed_start=offset.start(),
-        day=offset_date(
-            day=day,
-            count=offset.group("count"),
-            unit=offset.group("unit"),
-            direction=offset.group("direction"),
-        ),
+        day=shifted[0],
+        alternatives=tuple(reading for reading in shifted[1:] if reading is not None),
     )
+
+
+def _alternative_readings(
+    pattern: DatePattern, groups: MatchGroups, today: dt.date, day: dt.date
+) -> tuple[dt.date, ...]:
+    """Find the other real dates a numeric match can mean, so callers can see when its part order was a guess.
+
+    Args:
+        pattern: The pattern that matched.
+        groups: The named groups of the match.
+        today: The reference day.
+        day: The date the match resolves to with the part order of `first`.
+
+    Returns:
+        tuple[dt.date, ...]: The date with the month and day swapped, or nothing when an ordinal suffix marks the day ("5/3rd/2024") or the swap gives the same date or one that does not exist.
+    """
+    if not pattern.swaps_month_and_day or groups.get("day_suffix"):
+        return ()
+    swapped = {**groups, "month": groups.get("day"), "day": groups.get("month")}
+    other = pattern.resolver(groups=swapped, today=today)
+    return () if other is None or other == day else (other,)
 
 
 def search_dates(
@@ -315,6 +405,9 @@ def search_dates(
         resolved = pattern.resolver(groups=groups, today=today)
         if resolved is None:
             continue
+        alternatives = _alternative_readings(
+            pattern=pattern, groups=groups, today=today, day=resolved
+        )
         start, end = match.span()
         claimed_start = start
         if pattern.names_calendar_day:
@@ -322,11 +415,12 @@ def search_dates(
                 text=searched,
                 start=start,
                 end=end,
-                day=resolved,
+                readings=(resolved, *alternatives),
                 earliest=previous_end,
                 year_stated=groups.get("year") is not None,
             )
-            start, claimed_start, resolved = prefixed.start, prefixed.claimed_start, prefixed.day
+            start, claimed_start = prefixed.start, prefixed.claimed_start
+            resolved, alternatives = prefixed.day, prefixed.alternatives
         # A held-back weekday inside the text this date accounts for is part of the date
         if pending_weekday is not None and pending_weekday.span[0] < claimed_start:
             yield pending_weekday
@@ -339,6 +433,8 @@ def search_dates(
             match=text[start:end],
             span=(start, end),
             precision=pattern.precision,
+            inferred=_inferred_parts(pattern=pattern, groups=groups),
+            alternatives=alternatives,
         )
         if pattern.name == BARE_WEEKDAY_PATTERN_NAME:
             pending_weekday = found

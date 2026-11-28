@@ -16,6 +16,8 @@ TimeUnit: TypeAlias = Literal["day", "week", "month", "year"]
 # How much of the date the matched text pins down. A counted offset such as "3 months ago"
 # lands on one day; a named period such as "last month" names only the month.
 DatePrecision: TypeAlias = Literal[TimeUnit, "quarter", "half"]
+# "century" marks a two-digit year whose century was chosen, as distinct from a year taken from the reference day
+DatePart: TypeAlias = Literal["year", "century", "month", "day"]
 Direction: TypeAlias = Literal[-1, 1]
 TIME_UNITS: tuple[TimeUnit, ...] = get_args(TimeUnit)
 _TableValue = TypeVar("_TableValue")
@@ -173,9 +175,14 @@ def expand_two_digit_year(two_digit_year: int, reference_year: int) -> int:
     return year
 
 
+def is_two_digit_year(year: str) -> bool:
+    """Check whether matched year text leaves out the century, which is then chosen from the reference day."""
+    return len(year) == 2  # noqa: PLR2004
+
+
 def _expand_year(year: str, today: date) -> int:
     """Read matched year text, giving a two-digit year the century closest to `today`."""
-    if len(year) == 2:  # noqa: PLR2004
+    if is_two_digit_year(year):
         return expand_two_digit_year(two_digit_year=int(year), reference_year=today.year)
     return int(year)
 

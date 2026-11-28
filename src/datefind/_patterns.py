@@ -55,8 +55,9 @@ from datefind._resolvers import (
     resolve_weekday,
 )
 
-DAY_GROUP = f"(?P<day>{DD})(?:{DIGIT_SUFFIXES})?"
-DAY_FLEXIBLE_GROUP = f"(?P<day>{DD_FLEXIBLE})(?:{DIGIT_SUFFIXES})?"
+# An ordinal suffix ("3rd") marks the number as the day, so the month and day cannot swap
+DAY_GROUP = f"(?P<day>{DD})(?P<day_suffix>{DIGIT_SUFFIXES})?"
+DAY_FLEXIBLE_GROUP = f"(?P<day>{DD_FLEXIBLE})(?P<day_suffix>{DIGIT_SUFFIXES})?"
 ORDINAL_DAY_GROUP = f"(?P<ordinal_day>{ORDINAL_DAY_WORDS})"
 DAY_OR_ORDINAL_DAY_GROUP = f"(?:{DAY_FLEXIBLE_GROUP}|{ORDINAL_DAY_GROUP})"
 MONTH_GROUP = rf"(?P<month>{MM})"
@@ -505,6 +506,7 @@ class DatePattern:
         resolver: The function that turns the match's named groups into a date.
         precision: How much of the date the matched text pins down.
         family: The shared pattern this entry belongs to, if any. Consecutive members of a family compile into one shared pattern.
+        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24"). A four-digit year written first in ISO order (year, month, day) has one reading, so the rows that need a four-digit year first swap only when `first` puts the day before the month.
     """
 
     name: str
@@ -512,6 +514,7 @@ class DatePattern:
     resolver: Resolver
     precision: DatePrecision
     family: str | None = None
+    swaps_month_and_day: bool = False
 
     @property
     def group_name(self) -> str:
@@ -540,6 +543,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
     """
     order = _PART_ORDER[first]
     year_first = ["year", *(part for part in order if part != "year")]
+    year_first_swaps = year_first != ["year", "month", "day"]
 
     return (
         DatePattern(
@@ -632,6 +636,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=year_first_swaps,
         ),
         DatePattern(
             name="numeric_strict",
@@ -643,6 +648,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=True,
         ),
         DatePattern(
             name="numeric_year_month",
@@ -666,6 +672,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=year_first_swaps,
         ),
         DatePattern(
             name="numeric_flexible",
@@ -677,6 +684,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=True,
         ),
         DatePattern(
             name=BARE_WEEKDAY_PATTERN_NAME,
