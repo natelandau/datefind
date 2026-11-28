@@ -505,7 +505,7 @@ class DatePattern:
         resolver: The function that turns the match's named groups into a date.
         precision: How much of the date the matched text pins down.
         family: The shared pattern this entry belongs to, if any. Consecutive members of a family compile into one shared pattern.
-        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24").
+        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24"). The year-first rows never swap, and they sit before the swapping rows, so a four-digit year written first (ISO order) always has one reading.
     """
 
     name: str

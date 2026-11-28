@@ -349,7 +349,7 @@ def _read_prefixes(  # noqa: PLR0913
 
 
 def _alternative_readings(
-    pattern: DatePattern, groups: MatchGroups, today: dt.date, day: dt.date, first: FirstNumber
+    pattern: DatePattern, groups: MatchGroups, today: dt.date, day: dt.date
 ) -> tuple[dt.date, ...]:
     """Find the other real dates a numeric match can mean, so callers can see when its part order was a guess.
 
@@ -358,16 +358,11 @@ def _alternative_readings(
         groups: The named groups of the match.
         today: The reference day.
         day: The date the match resolves to with the part order of `first`.
-        first: Which part comes first in ambiguous numeric dates.
 
     Returns:
         tuple[dt.date, ...]: The date with the month and day swapped, or nothing when the swap gives the same date or one that does not exist.
     """
     if not pattern.swaps_month_and_day:
-        return ()
-    year = groups.get("year") or ""
-    # A four-digit year written first is ISO order, which has one reading
-    if first is FirstNumber.YEAR and len(year) == 4:  # noqa: PLR2004
         return ()
     swapped = {**groups, "month": groups.get("day"), "day": groups.get("month")}
     other = pattern.resolver(groups=swapped, today=today)
@@ -414,7 +409,7 @@ def search_dates(
         if resolved is None:
             continue
         alternatives = _alternative_readings(
-            pattern=pattern, groups=groups, today=today, day=resolved, first=first
+            pattern=pattern, groups=groups, today=today, day=resolved
         )
         start, end = match.span()
         claimed_start = start
