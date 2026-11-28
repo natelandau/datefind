@@ -505,7 +505,7 @@ class DatePattern:
         resolver: The function that turns the match's named groups into a date.
         precision: How much of the date the matched text pins down.
         family: The shared pattern this entry belongs to, if any. Consecutive members of a family compile into one shared pattern.
-        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24"). The year-first rows never swap, and they sit before the swapping rows, so a four-digit year written first (ISO order) always has one reading.
+        swaps_month_and_day: Whether the match's month and day numbers can trade places, so the text can also mean another date ("3/5/24"). A four-digit year written first in ISO order (year, month, day) has one reading, so the rows that need a four-digit year first swap only when `first` puts the day before the month.
     """
 
     name: str
@@ -542,6 +542,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
     """
     order = _PART_ORDER[first]
     year_first = ["year", *(part for part in order if part != "year")]
+    year_first_swaps = year_first != ["year", "month", "day"]
 
     return (
         DatePattern(
@@ -634,6 +635,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=year_first_swaps,
         ),
         DatePattern(
             name="numeric_strict",
@@ -669,6 +671,7 @@ def pattern_table(first: FirstNumber, *, short_digit_dates: bool) -> tuple[DateP
             ),
             resolver=resolve_calendar_date,
             precision="day",
+            swaps_month_and_day=year_first_swaps,
         ),
         DatePattern(
             name="numeric_flexible",

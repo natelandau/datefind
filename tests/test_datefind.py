@@ -28,12 +28,12 @@ def test_raise_error_on_invalid_timezone(search: Callable[..., object], invalid_
 @pytest.mark.parametrize(
     ("text", "first", "expected"),
     [
-        ("9819", "month", date(2019, 9, 8)),
-        ("2024112", "month", date(2024, 11, 2)),
-        ("2111999", "month", date(1999, 2, 11)),
-        ("120524", "month", date(2024, 12, 5)),
-        ("120524", "day", date(2024, 5, 12)),
-        ("202412", "month", date(2024, 12, 1)),
+        ("9819", "month", date(year=2019, month=9, day=8)),
+        ("2024112", "month", date(year=2024, month=11, day=2)),
+        ("2111999", "month", date(year=1999, month=2, day=11)),
+        ("120524", "month", date(year=2024, month=12, day=5)),
+        ("120524", "day", date(year=2024, month=5, day=12)),
+        ("202412", "month", date(year=2024, month=12, day=1)),
     ],
 )
 @freeze_time("2024-03-01")
@@ -53,15 +53,15 @@ def test_short_digit_dates(
 @pytest.mark.parametrize(
     ("text", "now", "expected"),
     [
-        ("born 12/25/85", date(2026, 11, 23), date(1985, 12, 25)),
-        ("march 3rd 75", date(2026, 11, 23), date(2075, 3, 3)),
-        ("march 3rd 76", date(2026, 11, 23), date(1976, 3, 3)),
-        ("1/2/00", date(2026, 11, 23), date(2000, 1, 2)),
+        ("born 12/25/85", date(year=2026, month=11, day=23), date(year=1985, month=12, day=25)),
+        ("march 3rd 75", date(year=2026, month=11, day=23), date(year=2075, month=3, day=3)),
+        ("march 3rd 76", date(year=2026, month=11, day=23), date(year=1976, month=3, day=3)),
+        ("1/2/00", date(year=2026, month=11, day=23), date(year=2000, month=1, day=2)),
         # The window follows the reference date, not the clock
-        ("march 3rd 39", date(1990, 1, 1), date(2039, 3, 3)),
-        ("march 3rd 40", date(1990, 1, 1), date(1940, 3, 3)),
-        ("Q4'75", date(2026, 11, 23), date(2075, 10, 1)),
-        ("Q4'76", date(2026, 11, 23), date(1976, 10, 1)),
+        ("march 3rd 39", date(year=1990, month=1, day=1), date(year=2039, month=3, day=3)),
+        ("march 3rd 40", date(year=1990, month=1, day=1), date(year=1940, month=3, day=3)),
+        ("Q4'75", date(year=2026, month=11, day=23), date(year=2075, month=10, day=1)),
+        ("Q4'76", date(year=2026, month=11, day=23), date(year=1976, month=10, day=1)),
     ],
 )
 def test_two_digit_year_century(text: str, now: date, expected: date, debug) -> None:
@@ -77,30 +77,45 @@ def test_two_digit_year_century(text: str, now: date, expected: date, debug) -> 
     ("text", "now", "tz", "expected"),
     [
         # A date resolves relative words against that day
-        ("tomorrow", date(2024, 3, 1), "UTC", datetime(2024, 3, 2, tzinfo=ZoneInfo("UTC"))),
-        ("next friday", date(2024, 3, 1), "UTC", datetime(2024, 3, 8, tzinfo=ZoneInfo("UTC"))),
+        (
+            "tomorrow",
+            date(year=2024, month=3, day=1),
+            "UTC",
+            datetime(year=2024, month=3, day=2, tzinfo=ZoneInfo("UTC")),
+        ),
+        (
+            "next friday",
+            date(year=2024, month=3, day=1),
+            "UTC",
+            datetime(year=2024, month=3, day=8, tzinfo=ZoneInfo("UTC")),
+        ),
         # An aware datetime is converted to the output timezone, then cut to midnight
         (
             "today",
-            datetime(2024, 3, 1, 23, 30, tzinfo=ZoneInfo("UTC")),
+            datetime(year=2024, month=3, day=1, hour=23, minute=30, tzinfo=ZoneInfo("UTC")),
             "Asia/Tokyo",
-            datetime(2024, 3, 2, tzinfo=ZoneInfo("Asia/Tokyo")),
+            datetime(year=2024, month=3, day=2, tzinfo=ZoneInfo("Asia/Tokyo")),
         ),
         # A naive datetime is read as a wall-clock time in the output timezone
         (
             "3 days ago",
-            datetime(2024, 3, 1, 23, 30),
+            datetime(year=2024, month=3, day=1, hour=23, minute=30),
             "Asia/Tokyo",
-            datetime(2024, 2, 27, tzinfo=ZoneInfo("Asia/Tokyo")),
+            datetime(year=2024, month=2, day=27, tzinfo=ZoneInfo("Asia/Tokyo")),
         ),
         # The timezone can be a tzinfo object instead of a name
         (
             "yesterday",
-            date(2024, 3, 1),
+            date(year=2024, month=3, day=1),
             ZoneInfo("Asia/Tokyo"),
-            datetime(2024, 2, 29, tzinfo=ZoneInfo("Asia/Tokyo")),
+            datetime(year=2024, month=2, day=29, tzinfo=ZoneInfo("Asia/Tokyo")),
         ),
-        ("2024-01-12", date(2024, 3, 1), UTC, datetime(2024, 1, 12, tzinfo=UTC)),
+        (
+            "2024-01-12",
+            date(year=2024, month=3, day=1),
+            UTC,
+            datetime(year=2024, month=1, day=12, tzinfo=UTC),
+        ),
     ],
 )
 def test_find_dates_with_reference_date(
@@ -492,7 +507,7 @@ def test_find_dates(text, expected, debug):
 def test_as_dict(text: str, expected: dict[str, object]) -> None:
     """Verify as_dict gives plain values that serialize to JSON."""
     # Given: a date found in text
-    found = next(find_dates(text=text, tz="UTC", now=date(2026, 11, 23)))
+    found = next(find_dates(text=text, tz="UTC", now=date(year=2026, month=11, day=23)))
 
     # When/Then: the dict holds plain values and survives a JSON round trip
     assert found.as_dict() == expected
@@ -520,7 +535,7 @@ def test_as_dict(text: str, expected: dict[str, object]) -> None:
 def test_inferred_parts(text: str, inferred: set[str]) -> None:
     """Verify a found date lists each part of its date that the text does not give."""
     # When: finding the date
-    found = find_date(text=text, tz="UTC", now=date(2024, 3, 1))
+    found = find_date(text=text, tz="UTC", now=date(year=2024, month=3, day=1))
 
     # Then: it lists exactly the parts the text leaves out
     assert found is not None
@@ -530,24 +545,26 @@ def test_inferred_parts(text: str, inferred: set[str]) -> None:
 @pytest.mark.parametrize(
     ("text", "first", "alternatives"),
     [
-        ("3/5/24", "month", [date(2024, 5, 3)]),
-        ("3/5/2024", "month", [date(2024, 5, 3)]),
-        ("3/5/2024", "day", [date(2024, 3, 5)]),
-        ("01122024", "month", [date(2024, 12, 1)]),
-        ("01-02-03", "year", [date(2001, 3, 2)]),
+        ("3/5/24", "month", [date(year=2024, month=5, day=3)]),
+        ("3/5/2024", "month", [date(year=2024, month=5, day=3)]),
+        ("3/5/2024", "day", [date(year=2024, month=3, day=5)]),
+        ("01122024", "month", [date(year=2024, month=12, day=1)]),
+        ("01-02-03", "year", [date(year=2001, month=3, day=2)]),
         ("13/5/24", "day", []),
         ("3/3/24", "month", []),
         ("2024-03-04", "month", []),
         ("2024-03-04", "year", []),
+        # first="day" reads a year-first date as year, day, month, so ISO order is the other reading
+        ("2024-03-04", "day", [date(year=2024, month=3, day=4)]),
         ("20240304", "month", []),
         ("March 5, 2024", "month", []),
         ("03/2024", "month", []),
         # A counted offset moves both readings
-        ("2 weeks after 03/04/2024", "month", [date(2024, 4, 17)]),
+        ("2 weeks after 03/04/2024", "month", [date(year=2024, month=4, day=17)]),
         # March 4, 2024 is a Monday and April 3 is a Wednesday
         ("Monday, 03/04/2024", "month", []),
-        ("Wednesday, 03/04/2024", "month", [date(2024, 4, 3)]),
-        ("Friday, 03/04/2024", "month", [date(2024, 4, 3)]),
+        ("Wednesday, 03/04/2024", "month", [date(year=2024, month=4, day=3)]),
+        ("Friday, 03/04/2024", "month", [date(year=2024, month=4, day=3)]),
     ],
 )
 def test_alternative_readings(
@@ -555,7 +572,7 @@ def test_alternative_readings(
 ) -> None:
     """Verify a numeric date lists each other real date the text can mean."""
     # When: finding the date
-    found = find_date(text=text, first=first, tz="UTC", now=date(2024, 3, 1))
+    found = find_date(text=text, first=first, tz="UTC", now=date(year=2024, month=3, day=1))
 
     # Then: it lists every other reading that is a real, different date
     assert found is not None
@@ -572,7 +589,7 @@ def test_alternative_readings(
 def test_find_date(text: str, expected: str | None) -> None:
     """Verify find_date returns the first date in the text, or None when there is none."""
     # When: finding the first date
-    found = find_date(text=text, tz="UTC", now=date(2026, 11, 23))
+    found = find_date(text=text, tz="UTC", now=date(year=2026, month=11, day=23))
 
     # Then: it is the earliest date in the text, or None
     assert (found.value if found else None) == expected
@@ -585,24 +602,24 @@ def test_find_dates_in_file(debug):
     text = file.read_text()
 
     expected = [
-        datetime(2025, 3, 22, tzinfo=ZoneInfo("UTC")),
-        datetime(1999, 9, 13, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 12, 2, tzinfo=ZoneInfo("UTC")),
-        datetime(2023, 7, 4, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 5, 12, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 1, 9, tzinfo=ZoneInfo("UTC")),
-        datetime(2025, 1, 23, tzinfo=ZoneInfo("UTC")),
-        datetime(1999, 3, 1, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 2, 1, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 8, 2, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 1, 10, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 4, 1, tzinfo=ZoneInfo("UTC")),
-        datetime(1999, 8, 25, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2025, month=3, day=22, tzinfo=ZoneInfo("UTC")),
+        datetime(year=1999, month=9, day=13, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=12, day=2, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2023, month=7, day=4, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=5, day=12, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=1, day=9, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2025, month=1, day=23, tzinfo=ZoneInfo("UTC")),
+        datetime(year=1999, month=3, day=1, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=2, day=1, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=8, day=2, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=1, day=10, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=4, day=1, tzinfo=ZoneInfo("UTC")),
+        datetime(year=1999, month=8, day=25, tzinfo=ZoneInfo("UTC")),
         datetime(datetime.now(ZoneInfo("UTC")).year, 1, 11, tzinfo=ZoneInfo("UTC")),
         datetime(datetime.now(ZoneInfo("UTC")).year, 3, 11, tzinfo=ZoneInfo("UTC")),
-        datetime(1999, 12, 1, tzinfo=ZoneInfo("UTC")),
-        datetime(2024, 1, 10, tzinfo=ZoneInfo("UTC")),
+        datetime(year=1999, month=12, day=1, tzinfo=ZoneInfo("UTC")),
+        datetime(year=2024, month=1, day=10, tzinfo=ZoneInfo("UTC")),
         datetime.now(ZoneInfo("UTC")),
         datetime.now(ZoneInfo("UTC")) - timedelta(days=1),
         datetime.now(ZoneInfo("UTC")) + timedelta(days=1),
@@ -611,11 +628,11 @@ def test_find_dates_in_file(debug):
         datetime.now(ZoneInfo("UTC")).replace(year=datetime.now(ZoneInfo("UTC")).year - 1),
         # New paragraph: Q1 2024, 2024 Q3, next Monday, March 15 24, 3 days ago, in 2 weeks,
         # This month, this year's, last Friday
-        datetime(2024, 1, 1, tzinfo=ZoneInfo("UTC")),  # Q1 2024
-        datetime(2024, 7, 1, tzinfo=ZoneInfo("UTC")),  # 2024 Q3
+        datetime(year=2024, month=1, day=1, tzinfo=ZoneInfo("UTC")),  # Q1 2024
+        datetime(year=2024, month=7, day=1, tzinfo=ZoneInfo("UTC")),  # 2024 Q3
         datetime.now(ZoneInfo("UTC"))
         + timedelta(days=(0 - datetime.now(ZoneInfo("UTC")).weekday()) % 7 or 7),  # next Monday
-        datetime(2024, 3, 15, tzinfo=ZoneInfo("UTC")),  # March 15, 24
+        datetime(year=2024, month=3, day=15, tzinfo=ZoneInfo("UTC")),  # March 15, 24
         datetime.now(ZoneInfo("UTC")) - timedelta(days=3),  # 3 days ago
         datetime.now(ZoneInfo("UTC")) + timedelta(days=14),  # in 2 weeks
         datetime.now(ZoneInfo("UTC")),  # This month
@@ -636,24 +653,24 @@ def test_find_dates_in_file(debug):
 @pytest.mark.parametrize(
     ("text", "first", "expected"),
     [
-        ("2024-01-12", "day", [datetime(2024, 12, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("1-12-2024", "day", [datetime(2024, 12, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("01-12-24", "day", [datetime(2024, 12, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("1-12-24", "day", [datetime(2024, 12, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("1-2-24", "day", [datetime(2024, 2, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("2024-01-12", "month", [datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))]),
-        ("1-12-2024", "month", [datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))]),
-        ("01-12-24", "month", [datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))]),
-        ("1-12-24", "month", [datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))]),
-        ("1-2-24", "month", [datetime(2024, 1, 2, tzinfo=ZoneInfo("UTC"))]),
-        ("2024-01-12", "year", [datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))]),
+        ("2024-01-12", "day", [datetime(year=2024, month=12, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("1-12-2024", "day", [datetime(year=2024, month=12, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("01-12-24", "day", [datetime(year=2024, month=12, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("1-12-24", "day", [datetime(year=2024, month=12, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("1-2-24", "day", [datetime(year=2024, month=2, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("2024-01-12", "month", [datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))]),
+        ("1-12-2024", "month", [datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))]),
+        ("01-12-24", "month", [datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))]),
+        ("1-12-24", "month", [datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))]),
+        ("1-2-24", "month", [datetime(year=2024, month=1, day=2, tzinfo=ZoneInfo("UTC"))]),
+        ("2024-01-12", "year", [datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))]),
         ("1-12-2024", "year", []),
-        ("01-12-24", "year", [datetime(2001, 12, 24, tzinfo=ZoneInfo("UTC"))]),
-        ("2001-12-24", "year", [datetime(2001, 12, 24, tzinfo=ZoneInfo("UTC"))]),
-        ("01-2-1", "year", [datetime(2001, 2, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("2001-02-1", "year", [datetime(2001, 2, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("2001-2-01", "year", [datetime(2001, 2, 1, tzinfo=ZoneInfo("UTC"))]),
-        ("16041905", "day", [datetime(1905, 4, 16, tzinfo=ZoneInfo("UTC"))]),
+        ("01-12-24", "year", [datetime(year=2001, month=12, day=24, tzinfo=ZoneInfo("UTC"))]),
+        ("2001-12-24", "year", [datetime(year=2001, month=12, day=24, tzinfo=ZoneInfo("UTC"))]),
+        ("01-2-1", "year", [datetime(year=2001, month=2, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("2001-02-1", "year", [datetime(year=2001, month=2, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("2001-2-01", "year", [datetime(year=2001, month=2, day=1, tzinfo=ZoneInfo("UTC"))]),
+        ("16041905", "day", [datetime(year=1905, month=4, day=16, tzinfo=ZoneInfo("UTC"))]),
     ],
 )
 @freeze_time("2024-03-01")
@@ -676,11 +693,11 @@ def test_date_object(debug):
     text = "Hello, world! 2024-01-12 and jan. eighteenth, 2024"
     dates = list(find_dates(text, first="month", tz="UTC"))
     assert len(dates) == 2
-    assert dates[0].datetime == datetime(2024, 1, 12, tzinfo=ZoneInfo("UTC"))
+    assert dates[0].datetime == datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))
     assert dates[0].match == "2024-01-12"
     assert dates[0].span == (14, 24)
 
-    assert dates[1].datetime == datetime(2024, 1, 18, tzinfo=ZoneInfo("UTC"))
+    assert dates[1].datetime == datetime(year=2024, month=1, day=18, tzinfo=ZoneInfo("UTC"))
     assert dates[1].match == "jan. eighteenth, 2024"
     assert dates[1].span == (29, 50)
 
@@ -769,7 +786,7 @@ def test_find_dates_after_word_ending_in_v(debug):
 
     # Then: the date still matches
     assert [(found.match, found.datetime.date()) for found in dates] == [
-        ("1.2.2024", date(2024, 1, 2))
+        ("1.2.2024", date(year=2024, month=1, day=2))
     ]
 
 
@@ -791,28 +808,28 @@ def test_find_dates_month_name_after_number(debug):
 @pytest.mark.parametrize(
     ("text", "expected_match", "expected_date"),
     [
-        ("05 Jan 2024 10:00:00", "05 Jan 2024", date(2024, 1, 5)),
-        ("Wed, 03 Jan 2024 10:00:00 +0000", "Wed, 03 Jan 2024", date(2024, 1, 3)),
-        ("2024-01-05 14:30", "2024-01-05", date(2024, 1, 5)),
-        ("1/5/2024 9:15 am", "1/5/2024", date(2024, 1, 5)),
-        ("Jan 5, 2024, 3 PM", "Jan 5, 2024", date(2024, 1, 5)),
-        ("Jan 5 10:00:00", "Jan 5", date(2024, 1, 5)),
-        ("Jan 5 10pm", "Jan 5", date(2024, 1, 5)),
-        ("Jan 5 10 p.m.", "Jan 5", date(2024, 1, 5)),
-        ("14 Feb 10:00", "14 Feb", date(2024, 2, 14)),
-        ("next friday 3pm", "next friday", date(2024, 3, 8)),
-        ("today 10:30", "today", date(2024, 3, 1)),
-        ("March 5 24:00", "March 5", date(2024, 3, 5)),
+        ("05 Jan 2024 10:00:00", "05 Jan 2024", date(year=2024, month=1, day=5)),
+        ("Wed, 03 Jan 2024 10:00:00 +0000", "Wed, 03 Jan 2024", date(year=2024, month=1, day=3)),
+        ("2024-01-05 14:30", "2024-01-05", date(year=2024, month=1, day=5)),
+        ("1/5/2024 9:15 am", "1/5/2024", date(year=2024, month=1, day=5)),
+        ("Jan 5, 2024, 3 PM", "Jan 5, 2024", date(year=2024, month=1, day=5)),
+        ("Jan 5 10:00:00", "Jan 5", date(year=2024, month=1, day=5)),
+        ("Jan 5 10pm", "Jan 5", date(year=2024, month=1, day=5)),
+        ("Jan 5 10 p.m.", "Jan 5", date(year=2024, month=1, day=5)),
+        ("14 Feb 10:00", "14 Feb", date(year=2024, month=2, day=14)),
+        ("next friday 3pm", "next friday", date(year=2024, month=3, day=8)),
+        ("today 10:30", "today", date(year=2024, month=3, day=1)),
+        ("March 5 24:00", "March 5", date(year=2024, month=3, day=5)),
         # Timestamps in camera and screenshot file names
-        ("IMG_20240512_1430.jpg", "20240512", date(2024, 5, 12)),
-        ("IMG_20240512_143012.jpg", "20240512", date(2024, 5, 12)),
-        ("PXL_20240512_143012345.jpg", "20240512", date(2024, 5, 12)),
-        ("2024-05-12_1430", "2024-05-12", date(2024, 5, 12)),
-        ("2024-05-12_14-30-12", "2024-05-12", date(2024, 5, 12)),
-        ("Screenshot_20240512-143012_Chrome.jpg", "20240512", date(2024, 5, 12)),
-        ("signal-2024-05-12-143012.jpg", "2024-05-12", date(2024, 5, 12)),
-        ("2024-05-12 14.30.12.jpg", "2024-05-12", date(2024, 5, 12)),
-        ("2024-05-12 14-30-12.mkv", "2024-05-12", date(2024, 5, 12)),
+        ("IMG_20240512_1430.jpg", "20240512", date(year=2024, month=5, day=12)),
+        ("IMG_20240512_143012.jpg", "20240512", date(year=2024, month=5, day=12)),
+        ("PXL_20240512_143012345.jpg", "20240512", date(year=2024, month=5, day=12)),
+        ("2024-05-12_1430", "2024-05-12", date(year=2024, month=5, day=12)),
+        ("2024-05-12_14-30-12", "2024-05-12", date(year=2024, month=5, day=12)),
+        ("Screenshot_20240512-143012_Chrome.jpg", "20240512", date(year=2024, month=5, day=12)),
+        ("signal-2024-05-12-143012.jpg", "2024-05-12", date(year=2024, month=5, day=12)),
+        ("2024-05-12 14.30.12.jpg", "2024-05-12", date(year=2024, month=5, day=12)),
+        ("2024-05-12 14-30-12.mkv", "2024-05-12", date(year=2024, month=5, day=12)),
     ],
 )
 def test_find_dates_followed_by_time(
@@ -820,7 +837,7 @@ def test_find_dates_followed_by_time(
 ) -> None:
     """Verify a time of day after a date leaves the date found and is not read as part of it."""
     # When: finding dates in text where a time follows the date
-    dates = list(find_dates(text, tz="UTC", now=date(2024, 3, 1)))
+    dates = list(find_dates(text, tz="UTC", now=date(year=2024, month=3, day=1)))
 
     # Then: only the date part matches
     assert [(found.match, found.datetime.date()) for found in dates] == [
@@ -834,60 +851,78 @@ def test_find_dates_followed_by_time(
         # A range across two months gives both dates
         (
             "Jan 28 - 3 Feb",
-            [("Jan 28", date(2024, 1, 28)), ("3 Feb", date(2024, 2, 3))],
+            [
+                ("Jan 28", date(year=2024, month=1, day=28)),
+                ("3 Feb", date(year=2024, month=2, day=3)),
+            ],
         ),
         (
             "Jan 5 - 10 March",
-            [("Jan 5", date(2024, 1, 5)), ("10 March", date(2024, 3, 10))],
+            [
+                ("Jan 5", date(year=2024, month=1, day=5)),
+                ("10 March", date(year=2024, month=3, day=10)),
+            ],
         ),
         # "sat" is a verb unless punctuation marks it as a weekday
-        ("we sat 2 jan 2024", [("2 jan 2024", date(2024, 1, 2))]),
+        ("we sat 2 jan 2024", [("2 jan 2024", date(year=2024, month=1, day=2))]),
         # A bare number before a possessive month counts items, not days
-        ("page 2 of this month's issue", [("this month's", date(2024, 3, 1))]),
-        ("the day after tomorrow", [("day after tomorrow", date(2024, 3, 3))]),
-        ("on the 3rd of next month", [("3rd of next month", date(2024, 4, 3))]),
+        ("page 2 of this month's issue", [("this month's", date(year=2024, month=3, day=1))]),
+        ("the day after tomorrow", [("day after tomorrow", date(year=2024, month=3, day=3))]),
+        ("on the 3rd of next month", [("3rd of next month", date(year=2024, month=4, day=3))]),
         # A weekday already part of an earlier date is not also part of the next date
         (
             "next Friday, January 5",
-            [("next Friday", date(2024, 3, 8)), ("January 5", date(2024, 1, 5))],
+            [
+                ("next Friday", date(year=2024, month=3, day=8)),
+                ("January 5", date(year=2024, month=1, day=5)),
+            ],
         ),
         # A weekday that disagrees with its date is not part of the date, nor a date of its own
-        ("Tuesday, January 5, 2024", [("January 5, 2024", date(2024, 1, 5))]),
+        ("Tuesday, January 5, 2024", [("January 5, 2024", date(year=2024, month=1, day=5))]),
         # Without a stated year the year is a guess, so the weekday stays part of the date
-        ("Tuesday, January 5", [("Tuesday, January 5", date(2024, 1, 5))]),
+        ("Tuesday, January 5", [("Tuesday, January 5", date(year=2024, month=1, day=5))]),
         # A weekday between an offset and its date is part of that date
         (
             "2 weeks after Friday, Jan 5, 2024",
-            [("2 weeks after Friday, Jan 5, 2024", date(2024, 1, 19))],
+            [("2 weeks after Friday, Jan 5, 2024", date(year=2024, month=1, day=19))],
         ),
         # "from" before the first day of a range is not an offset
         (
             "3 years from 2020-01-01 to 2023-01-01",
-            [("2020-01-01", date(2020, 1, 1)), ("2023-01-01", date(2023, 1, 1))],
+            [
+                ("2020-01-01", date(year=2020, month=1, day=1)),
+                ("2023-01-01", date(year=2023, month=1, day=1)),
+            ],
         ),
         # A half year inside a sentence
-        ("revenue rose in H1 2024.", [("H1 2024", date(2024, 1, 1))]),
+        ("revenue rose in H1 2024.", [("H1 2024", date(year=2024, month=1, day=1))]),
         # A decade after a day is not its year
-        ("Jan 5 '90s", [("Jan 5", date(2024, 1, 5))]),
+        ("Jan 5 '90s", [("Jan 5", date(year=2024, month=1, day=5))]),
         # A number before a part of a year does not stop it from matching
-        ("Table 3 week 12 2024", [("week 12 2024", date(2024, 3, 18))]),
-        ("Up 5 first quarter 2024", [("first quarter 2024", date(2024, 1, 1))]),
+        ("Table 3 week 12 2024", [("week 12 2024", date(year=2024, month=3, day=18))]),
+        ("Up 5 first quarter 2024", [("first quarter 2024", date(year=2024, month=1, day=1))]),
         (
             "H1 2024 H2 2024",
-            [("H1 2024", date(2024, 1, 1)), ("H2 2024", date(2024, 7, 1))],
+            [
+                ("H1 2024", date(year=2024, month=1, day=1)),
+                ("H2 2024", date(year=2024, month=7, day=1)),
+            ],
         ),
-        ("Revenue 2023 H1 2024 down", [("H1 2024", date(2024, 1, 1))]),
+        ("Revenue 2023 H1 2024 down", [("H1 2024", date(year=2024, month=1, day=1))]),
         # A weekday not directly before a date stays a date of its own
         (
             "Monday, then January 5",
-            [("Monday", date(2024, 3, 4)), ("January 5", date(2024, 1, 5))],
+            [
+                ("Monday", date(year=2024, month=3, day=4)),
+                ("January 5", date(year=2024, month=1, day=5)),
+            ],
         ),
     ],
 )
 def test_find_dates_partial_phrases(text: str, expected: list[tuple[str, date]], debug) -> None:
     """Verify phrases around a date yield the whole date or nothing, never a wrong date."""
     # When: finding dates in the phrase
-    dates = list(find_dates(text, tz="UTC", now=date(2024, 3, 1)))
+    dates = list(find_dates(text, tz="UTC", now=date(year=2024, month=3, day=1)))
 
     # Then: the matched text and date are exactly as expected
     assert [(found.match, found.datetime.date()) for found in dates] == expected

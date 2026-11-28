@@ -153,10 +153,10 @@ class FoundDate:
         )
 
 
-# The date of a period is its first day, so every part finer than the period is filled in
+# Text that names only a period gives none of the parts finer than that period
 _PARTS_FINER_THAN_PRECISION: dict[DatePrecision, frozenset[DatePart]] = {
     "day": frozenset(),
-    # The Monday of a week sets its month, so only the day is filled in
+    # The day within a week also sets its month, so only the day is filled in
     "week": frozenset({"day"}),
     "month": frozenset({"day"}),
     "quarter": frozenset({"month", "day"}),

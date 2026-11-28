@@ -102,18 +102,17 @@ Each `FoundDate` has these fields:
 - `match` - The text that matched, taken from the original text.
 - `span` - The start and end positions of `match` in the original text.
 - `precision` - The unit of time that the text names: `day`, `week`, `month`, `quarter`, `half`, or `year`.
-- `inferred` - The parts of `date` that the text does not give, as a `frozenset` of `DatePart` values. Use it to decide how far to trust a result.
+- `inferred` - The parts of `date` that the text does not give, as a `frozenset` of `DatePart` values. Use it to decide how far to trust a result. The table after this list shows each value.
+- `alternatives` - The other real dates that the text can mean, as a tuple of `date`. A numeric date has an alternative when its month and day can swap. With `first="month"`, "3/5/24" gives March 5, 2024, and `alternatives` holds May 3, 2024. With `first="day"`, "2024-03-04" gives April 3, 2024, and `alternatives` holds March 4, 2024. The tuple is empty when the text has one reading, for example "3/13/24", "3/3/24", or, with `first="month"`, "2024-03-04". A weekday before the date that agrees with the main reading removes the other reading. A weekday that agrees with neither reading, or only with the other one, is left out of the match.
 
-| `inferred` value | The text                                    | Example      |
-| ---------------- | ------------------------------------------- | ------------ |
-| `year`           | Has no year, so the year comes from `now`   | March 1      |
-| `century`        | Has a two-digit year, so the closest century is used | 3/5/24 |
-| `month`, `day`   | Names a quarter, half, or year              | Q1 2025      |
-| `day`            | Names a week or a month                     | March 2025   |
+| `inferred` value | The text                                             | Example    |
+| ---------------- | ---------------------------------------------------- | ---------- |
+| `year`           | Has no year, so the year comes from `now`            | March 1    |
+| `century`        | Has a two-digit year, so the closest century is used | 3/5/24     |
+| `month`, `day`   | Names a quarter, half, or year                       | Q1 2025    |
+| `day`            | Names a week or a month                              | March 2025 |
 
 A relative date such as `tomorrow` lists nothing for its year, because it comes from `now` by a rule and is not a guess.
-
-- `alternatives` - The other real dates that the text can mean, as a tuple of `date`. A numeric date has an alternative when its month and day can swap. With `first="month"`, "3/5/24" gives March 5, 2024, and `alternatives` holds May 3, 2024. The tuple is empty when the text has one reading, for example "3/13/24", "3/3/24", or "2024-03-04". A weekday before the date that agrees with the main reading removes the other reading. A weekday that agrees with neither reading, or only with the other one, is left out of the match.
 
 It also has these computed properties:
 
