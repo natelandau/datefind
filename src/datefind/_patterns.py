@@ -55,8 +55,9 @@ from datefind._resolvers import (
     resolve_weekday,
 )
 
-DAY_GROUP = f"(?P<day>{DD})(?:{DIGIT_SUFFIXES})?"
-DAY_FLEXIBLE_GROUP = f"(?P<day>{DD_FLEXIBLE})(?:{DIGIT_SUFFIXES})?"
+# An ordinal suffix ("3rd") marks the number as the day, so the month and day cannot swap
+DAY_GROUP = f"(?P<day>{DD})(?P<day_suffix>{DIGIT_SUFFIXES})?"
+DAY_FLEXIBLE_GROUP = f"(?P<day>{DD_FLEXIBLE})(?P<day_suffix>{DIGIT_SUFFIXES})?"
 ORDINAL_DAY_GROUP = f"(?P<ordinal_day>{ORDINAL_DAY_WORDS})"
 DAY_OR_ORDINAL_DAY_GROUP = f"(?:{DAY_FLEXIBLE_GROUP}|{ORDINAL_DAY_GROUP})"
 MONTH_GROUP = rf"(?P<month>{MM})"

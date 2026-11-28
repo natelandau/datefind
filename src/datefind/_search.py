@@ -357,9 +357,9 @@ def _alternative_readings(
         day: The date the match resolves to with the part order of `first`.
 
     Returns:
-        tuple[dt.date, ...]: The date with the month and day swapped, or nothing when the swap gives the same date or one that does not exist.
+        tuple[dt.date, ...]: The date with the month and day swapped, or nothing when an ordinal suffix marks the day ("5/3rd/2024") or the swap gives the same date or one that does not exist.
     """
-    if not pattern.swaps_month_and_day:
+    if not pattern.swaps_month_and_day or groups.get("day_suffix"):
         return ()
     swapped = {**groups, "month": groups.get("day"), "day": groups.get("month")}
     other = pattern.resolver(groups=swapped, today=today)

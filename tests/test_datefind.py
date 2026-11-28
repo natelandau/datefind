@@ -42,7 +42,7 @@ def test_short_digit_dates(
 ) -> None:
     """Verify runs of 4 to 7 digits read as dates when the caller opts in."""
     # When: finding dates with short digit runs enabled
-    dates = list(find_dates(text, first=first, tz="UTC", short_digit_dates=True))
+    dates = list(find_dates(text=text, first=first, tz="UTC", short_digit_dates=True))
 
     # Then: the whole run is one date
     assert [found.datetime.date() for found in dates] == [expected]
@@ -67,7 +67,7 @@ def test_short_digit_dates(
 def test_two_digit_year_century(text: str, now: date, expected: date, debug) -> None:
     """Verify a two-digit year takes the century that keeps it within 50 years of the reference date."""
     # When: finding dates with a reference date
-    dates = list(find_dates(text, tz="UTC", now=now))
+    dates = list(find_dates(text=text, tz="UTC", now=now))
 
     # Then: the year lands in the expected century
     assert [found.datetime.date() for found in dates] == [expected]
@@ -123,7 +123,7 @@ def test_find_dates_with_reference_date(
 ) -> None:
     """Verify dates resolve against the caller's reference date, at midnight in the output timezone."""
     # When: finding dates with an explicit reference date
-    dates = list(find_dates(text, tz=tz, now=now))
+    dates = list(find_dates(text=text, tz=tz, now=now))
 
     # Then: the single date matches exactly, including time of day and timezone
     assert [found.datetime for found in dates] == [expected]
@@ -466,7 +466,7 @@ def test_find_dates_with_reference_date(
 def test_find_dates(text, expected, debug):
     """Verify extracting dates from short text returns the expected standard date strings."""
     # When: Finding dates in the text
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
 
     # Then: each found date covers the whole text and has the expected standard string
     assert [found.value for found in dates] == expected
@@ -551,6 +551,9 @@ def test_inferred_parts(text: str, inferred: set[str]) -> None:
         ("01122024", "month", [date(year=2024, month=12, day=1)]),
         ("01-02-03", "year", [date(year=2001, month=3, day=2)]),
         ("13/5/24", "day", []),
+        # An ordinal suffix marks the day
+        ("5/3rd/2024", "month", []),
+        ("3rd/5/2024", "day", []),
         ("3/3/24", "month", []),
         ("2024-03-04", "month", []),
         ("2024-03-04", "year", []),
@@ -616,8 +619,8 @@ def test_find_dates_in_file(debug):
         datetime(year=2024, month=1, day=10, tzinfo=ZoneInfo("UTC")),
         datetime(year=2024, month=4, day=1, tzinfo=ZoneInfo("UTC")),
         datetime(year=1999, month=8, day=25, tzinfo=ZoneInfo("UTC")),
-        datetime(datetime.now(ZoneInfo("UTC")).year, 1, 11, tzinfo=ZoneInfo("UTC")),
-        datetime(datetime.now(ZoneInfo("UTC")).year, 3, 11, tzinfo=ZoneInfo("UTC")),
+        datetime(year=datetime.now(ZoneInfo("UTC")).year, month=1, day=11, tzinfo=ZoneInfo("UTC")),
+        datetime(year=datetime.now(ZoneInfo("UTC")).year, month=3, day=11, tzinfo=ZoneInfo("UTC")),
         datetime(year=1999, month=12, day=1, tzinfo=ZoneInfo("UTC")),
         datetime(year=2024, month=1, day=10, tzinfo=ZoneInfo("UTC")),
         datetime.now(ZoneInfo("UTC")),
@@ -642,7 +645,7 @@ def test_find_dates_in_file(debug):
     ]
 
     # When: Finding dates in the text
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
 
     # Then: Each found date matches expected datetime
     assert len(dates) == len(expected)
@@ -680,7 +683,7 @@ def test_first_number(
     """Verify extracting dates from text returns expected datetime objects."""
     # Given: Text containing dates and expected datetime
     # When: Finding dates in the text
-    dates = list(find_dates(text, first=first, tz="UTC"))
+    dates = list(find_dates(text=text, first=first, tz="UTC"))
 
     # Then: Each found date matches expected datetime
     assert len(dates) == len(expected)
@@ -691,7 +694,7 @@ def test_first_number(
 def test_date_object(debug):
     """Verify FoundDate object has expected properties."""
     text = "Hello, world! 2024-01-12 and jan. eighteenth, 2024"
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
     assert len(dates) == 2
     assert dates[0].datetime == datetime(year=2024, month=1, day=12, tzinfo=ZoneInfo("UTC"))
     assert dates[0].match == "2024-01-12"
@@ -706,7 +709,7 @@ def test_date_object(debug):
 def test_leap_year(debug):
     """Verify leap year is handled correctly."""
     text = "last year"
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
     assert len(dates) == 0
 
 
@@ -714,7 +717,7 @@ def test_leap_year(debug):
 def test_last_month(debug):
     """Verify last month is handled correctly."""
     text = "last month"
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
     assert len(dates) == 0
 
 
@@ -767,7 +770,7 @@ def test_find_dates_partial_match_in_word_context(debug):
     text = "thursday thunder"
 
     # When: finding dates
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
 
     # Then: only the full weekday word matches; "thu" inside "thunder" does not
     assert len(dates) == 1
@@ -782,7 +785,7 @@ def test_find_dates_after_word_ending_in_v(debug):
     text = "dev 1.2.2024"
 
     # When: finding dates
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
 
     # Then: the date still matches
     assert [(found.match, found.datetime.date()) for found in dates] == [
@@ -797,7 +800,7 @@ def test_find_dates_month_name_after_number(debug):
     text = "item 5 January 3, 2024"
 
     # When: finding dates
-    dates = list(find_dates(text, first="month", tz="UTC"))
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
 
     # Then: the full month-first date matches
     assert len(dates) == 1
@@ -837,7 +840,7 @@ def test_find_dates_followed_by_time(
 ) -> None:
     """Verify a time of day after a date leaves the date found and is not read as part of it."""
     # When: finding dates in text where a time follows the date
-    dates = list(find_dates(text, tz="UTC", now=date(year=2024, month=3, day=1)))
+    dates = list(find_dates(text=text, tz="UTC", now=date(year=2024, month=3, day=1)))
 
     # Then: only the date part matches
     assert [(found.match, found.datetime.date()) for found in dates] == [
@@ -922,7 +925,7 @@ def test_find_dates_followed_by_time(
 def test_find_dates_partial_phrases(text: str, expected: list[tuple[str, date]], debug) -> None:
     """Verify phrases around a date yield the whole date or nothing, never a wrong date."""
     # When: finding dates in the phrase
-    dates = list(find_dates(text, tz="UTC", now=date(year=2024, month=3, day=1)))
+    dates = list(find_dates(text=text, tz="UTC", now=date(year=2024, month=3, day=1)))
 
     # Then: the matched text and date are exactly as expected
     assert [(found.match, found.datetime.date()) for found in dates] == expected
