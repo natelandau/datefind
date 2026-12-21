@@ -15,7 +15,7 @@
         "Topic :: Text Processing",
         "Typing :: Typed",
     ]
-    dependencies = ["regex>=2026.9.29", "tzlocal>=5.4.4,<6.0.0"]
+    dependencies = ["regex>=2026.12.19", "tzlocal>=5.4.5,<6.0.0"]
     description = "A python module for locating dates within text."
     keywords = ["date", "datetime", "date extraction", "date parsing", "natural language", "text"]
     license = "MIT"
@@ -33,21 +33,21 @@
 
 [dependency-groups]
     dev = [
-        "commitizen>=4.19.2",
-        "coverage>=7.16.2",
+        "commitizen>=4.20.5",
+        "coverage>=7.18.0",
         "duty>=1.10.1",
         "freezegun>=1.5.5",
-        "gate-cache>=0.12.0",
-        "prek>=0.5.5",
+        "gate-cache>=0.13.0",
+        "prek>=0.6.1",
         "pytest-clarity>=1.0.1",
         "pytest-cov>=7.1.0",
         "pytest-sugar>=1.1.1",
-        "pytest>=9.1.1",
+        "pytest>=9.2.0",
         "rich>=15.0.0",
-        "ruff>=0.17.0",
-        "ty>=0.0.108",
-        "types-regex>=2026.11.19.20261122",
-        "typos>=1.51.1",
+        "ruff>=0.17.8",
+        "ty>=1.5.0",
+        "types-regex>=2026.12.10.20261216",
+        "typos>=1.53.0",
         "yamllint>=1.38.0",
 ]
 
