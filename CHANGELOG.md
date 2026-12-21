@@ -1,3 +1,13 @@
+## v1.1.0 (2026-12-21)
+
+### Feat
+
+- **api**: report guessed parts of found dates (#40)
+
+### Fix
+
+- **matching**: find year-first dates beside other numbers (#42)
+
 ## v1.0.1 (2026-11-24)
 
 ### Fix
