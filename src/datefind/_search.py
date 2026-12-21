@@ -38,6 +38,25 @@ _VERSION_PREFIX = re.compile(
 )
 # Long enough to hold "version" and two separators
 _VERSION_PREFIX_WINDOW = 9
+# Phone numbers and ISBNs can hold an 8-digit run. A phone number such as "+45 20240201" starts
+# with "+" and a country code, which never starts with 0, unlike a UTC offset.
+_PHONE_PREFIX = re.compile(pattern=r"(?<!\w)\+[1-9]\d{0,2}[-\x20](?:\d{1,4}[-\x20])*\Z")
+# An ISBN without its label needs the 978 or 979 that starts every ISBN-13, because
+# "3-19981231-5" can also be a date between two numbers.
+_ISBN_PREFIX = re.compile(
+    pattern=r"""
+        (?:
+            (?<!\p{L})isbn(?:-?1[03])?:?\s*(?:97[89][-\x20])?
+            |(?<!\d)97[89][-\x20]
+        )
+        \d[-\x20]\Z
+    """,
+    flags=re.IGNORECASE | re.VERBOSE,
+)
+_ISBN_CHECK_DIGIT = re.compile(pattern=r"[-\x20][\dx](?!\w)", flags=re.IGNORECASE)
+# Long enough to hold "isbn-13: 978-3-" or "+", a country code, and three groups of digits
+_CODE_PREFIX_WINDOW = 20
+_DIGIT_RUN_DATE_LENGTH = 8
 # A weekday right before a date, as in "Friday, January 5" or "Wed, the 3rd of January". Checked
 # per match rather than as an optional prefix in the date regex, which slows every scan. "wed",
 # "sat", and "sun" are also English words ("we sat 2 days"), so they need a "," or "." after them.
@@ -70,9 +89,17 @@ _OFFSET_PREFIX = re.compile(
 # Long enough to hold a four-digit count, "months", "before", "the", and separators
 _OFFSET_PREFIX_WINDOW = 28
 # "from" before a date that starts a range ("3 years from 2020-01-01 to 2023-01-01") names
-# the range's first day, not an offset
+# the range's first day, not an offset. A hyphen before a lone short number ("2024-02-01-2") or
+# a UTC offset ("2024-02-01-05:00") does not start a second date.
 _RANGE_CONTINUES = re.compile(
-    pattern=r"[\s,]*(?:-|(?:to|until|till|through|thru)(?!\p{L}))", flags=re.IGNORECASE
+    pattern=r"""
+        [\s,]*
+        (?:
+            -(?!\d{1,3}(?!\d|[-/.]\d|\s*\p{L}))
+            |(?:to|until|till|through|thru)(?!\p{L})
+        )
+    """,
+    flags=re.IGNORECASE | re.VERBOSE,
 )
 
 
@@ -244,6 +271,30 @@ def _follows_version_prefix(text: str, start: int) -> bool:
     )
 
 
+def _is_inside_code(text: str, start: int, end: int) -> bool:
+    """Check whether a match is part of a version number, a phone number, or an ISBN, so it is not reported as a date.
+
+    Args:
+        text: The text being searched.
+        start: Where the match begins.
+        end: Where the match ends.
+
+    Returns:
+        bool: True for a version number such as "v2.1.1500", or an 8-digit run inside "+45 20240201" or "978-3-19981231-5".
+    """
+    if _follows_version_prefix(text=text, start=start):
+        return True
+    if end - start != _DIGIT_RUN_DATE_LENGTH or not text[start:end].isdecimal():
+        return False
+    return _match_ending_at(
+        pattern=_PHONE_PREFIX, text=text, end=start, window=_CODE_PREFIX_WINDOW
+    ) is not None or (
+        _ISBN_CHECK_DIGIT.match(string=text, pos=end) is not None
+        and _match_ending_at(pattern=_ISBN_PREFIX, text=text, end=start, window=_CODE_PREFIX_WINDOW)
+        is not None
+    )
+
+
 def _match_ending_at(
     pattern: re.Pattern[str], text: str, end: int, window: int, earliest: int = 0
 ) -> re.Match[str] | None:
@@ -394,7 +445,7 @@ def search_dates(
     # End of the last yielded date that is not a bare weekday, so no weekday joins two dates
     previous_end = 0
     for match in regex.finditer(searched):
-        if _follows_version_prefix(text=searched, start=match.start()):
+        if _is_inside_code(text=searched, start=match.start(), end=match.end()):
             continue
         groups = match.groupdict()
         # match.lastgroup is unreliable here: the patterns share inner group names
