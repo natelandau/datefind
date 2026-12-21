@@ -79,7 +79,7 @@ The examples use `now=date(2024, 3, 14)`, a Thursday.
 - `first` - Which part comes first in an all-number date that can be read more than one way, such as `01/02/03`: `month` (the default), `day`, or `year`.
 - `tz` - The timezone of the returned datetimes, as a name such as `America/New_York` or a `tzinfo` object such as `ZoneInfo("Europe/Paris")`. Defaults to the local timezone.
 - `now` - The date that relative dates such as `tomorrow` or `3 days ago` resolve against, as a `date` or a `datetime`. An aware `datetime` is converted to `tz`. A naive `datetime` is read as a time in `tz`. Defaults to the current time.
-- `short_digit_dates` - If `True`, runs of 4 to 7 digits with no separators, such as `9819` or `120524`, match as dates. Runs of 8 digits, such as `20240512`, always match. Defaults to `False`, because short digit runs in text are usually years, page numbers, or quantities.
+- `short_digit_dates` - If `True`, runs of 4 to 7 digits with no separators, such as `9819` or `120524`, match as dates. Runs of 8 digits, such as `20240512`, match with either setting, except in the cases under [Text that is not a date](#text-that-is-not-a-date). Defaults to `False`, because short digit runs in text are usually years, page numbers, or quantities.
 
 Pass `now` to get the same results on every run, for example in tests.
 
@@ -206,6 +206,9 @@ These rules keep common text from matching:
 - Month abbreviations such as `mar` or `may` match only as separate words, so `Market` and `Mayfield` are not months. Full month names can touch other letters.
 - A version number after `v` or `version`, such as `v2.1.1500`, is not a date.
 - A day range in one month, such as `Jan 5-10, 2024` or `Jan 5 to 10`, gives no date. Neither end of the range is reported, so the `10` is not read as the year 2010.
+- A separate number beside a numeric date can make the date ambiguous, so `2_03-04-2025` gives no date. A date with the four-digit year first has one reading, so `tax_2_2024-02-01` and `20240201_2` give the date without the number.
+- Longer numbers, version numbers, and lists of numbers, such as `2024-05-12 1430`, `2024.1.2.3`, and `2024 10 12 15`, are not dates.
+- Eight digits inside an ISBN or an international phone number, such as `978-3-19981231-5` or `+45 20240201`, are not a date.
 - A date that does not exist, such as `February 30, 2024`, gives no date.
 
 ### Times and special characters

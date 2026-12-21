@@ -147,6 +147,34 @@ def test_find_dates_with_reference_date(
         ("20240512-20240513", []),
         ("2024-05-143012", []),
         ("May 2024_1430", []),
+        # Digits that touch the date with no separator are part of a longer number
+        ("12024-02-01", []),
+        ("2024-02-011", []),
+        # A number beside a year-last date could be one of its parts
+        ("2_03-04-2025", []),
+        ("03-04-2025_2", []),
+        # The year could end one date or start another
+        ("01-02-2024-02-01", []),
+        ("2024-02-01-02-2024", []),
+        # Dotted version numbers, decimals, and lists of numbers
+        ("2024.1.2.3", []),
+        ("1.2024.1.2", []),
+        ("0.20240201", []),
+        # An 8-digit run inside an ISBN or an international phone number
+        ("978-3-19981231-5", []),
+        ("ISBN 978 3 19981231 5", []),
+        ("ISBN-10: 3-19981231-X", []),
+        ("+45 20240201", []),
+        ("+49 30 20240201", []),
+        ("20240201.5", []),
+        ("2024 10 12 15", []),
+        ("15 2024 10 12", []),
+        # A range of days in one month, after the year
+        ("2024 Jan 5-10", []),
+        ("2024/1/5-10", []),
+        # An amount after a year and month
+        ("2024 02 1,500 units", []),
+        ("2024 Feb 1.5 million", []),
         ("01122024", ["2024-01-12"]),
         ("01:12:2024", ["2024-01-12"]),
         ("2024-01-12", ["2024-01-12"]),
@@ -828,6 +856,7 @@ def test_find_dates_month_name_after_number(debug):
         ("IMG_20240512_143012.jpg", "20240512", date(year=2024, month=5, day=12)),
         ("PXL_20240512_143012345.jpg", "20240512", date(year=2024, month=5, day=12)),
         ("2024-05-12_1430", "2024-05-12", date(year=2024, month=5, day=12)),
+        ("2024-02-01_10-30", "2024-02-01", date(year=2024, month=2, day=1)),
         ("2024-05-12_14-30-12", "2024-05-12", date(year=2024, month=5, day=12)),
         ("Screenshot_20240512-143012_Chrome.jpg", "20240512", date(year=2024, month=5, day=12)),
         ("signal-2024-05-12-143012.jpg", "2024-05-12", date(year=2024, month=5, day=12)),
@@ -849,6 +878,43 @@ def test_find_dates_followed_by_time(
 
 
 @pytest.mark.parametrize(
+    ("text", "expected_match"),
+    [
+        ("tax_v2_2024-02-01", "2024-02-01"),
+        ("tax_2_2024-02-01", "2024-02-01"),
+        ("2 2024-02-01", "2024-02-01"),
+        ("tax_2024-02-01_2", "2024-02-01"),
+        ("2024-02-01-2", "2024-02-01"),
+        ("v2_20240201", "20240201"),
+        ("20240201_2", "20240201"),
+        ("2_2024-02-01_3", "2024-02-01"),
+        ("IMG_1234_20240201.jpg", "20240201"),
+        # Numbers that only resemble the start of an ISBN or a phone number
+        ("IMG_978_20240201.jpg", "20240201"),
+        ("978-20240201", "20240201"),
+        ("3-20240201-5", "20240201"),
+        ("+02 20240201", "20240201"),
+        ("app.log.2024-02-01.1", "2024-02-01"),
+        ("7,2024-02-01,500", "2024-02-01"),
+        ("2024-2-1_2", "2024-2-1"),
+        ("2_2024-02-01_10-30", "2024-02-01"),
+        ("2_2024-Feb-01", "2024-Feb-01"),
+        ("2024-Feb-01_2", "2024-Feb-01"),
+        ("2024-Feb-01_15", "2024-Feb-01"),
+    ],
+)
+def test_find_dates_beside_separate_number(text: str, expected_match: str, debug) -> None:
+    """Verify a year-first date is found, without the number that a separator divides from it."""
+    # When: finding dates in text where a number sits beside the date
+    dates = list(find_dates(text=text, first="month", tz="UTC"))
+
+    # Then: only the date part matches
+    assert [(found.match, found.date) for found in dates] == [
+        (expected_match, date(year=2024, month=2, day=1))
+    ]
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [
         # A range across two months gives both dates
@@ -866,6 +932,24 @@ def test_find_dates_followed_by_time(
                 ("10 March", date(year=2024, month=3, day=10)),
             ],
         ),
+        # Year-first dates divided by one separator are both found
+        (
+            "2024-02-01 2024-02-05",
+            [
+                ("2024-02-01", date(year=2024, month=2, day=1)),
+                ("2024-02-05", date(year=2024, month=2, day=5)),
+            ],
+        ),
+        # A time after a year-first month or a year-last date is not part of a year-first date
+        ("2024-02, 10:30", [("2024-02", date(year=2024, month=2, day=1))]),
+        ("3 4 2025:10:30", []),
+        ("2024 02 01:30", [("2024 02", date(year=2024, month=2, day=1))]),
+        ("2024 Feb 10:30", [("2024 Feb", date(year=2024, month=2, day=1))]),
+        ("2024 Feb_10:30", []),
+        # A hyphen before a later month's day divides two dates
+        ("2024 Jan 28-3 Feb", [("2024 Jan 28", date(year=2024, month=1, day=28))]),
+        # Two digits after a month name, a day, and a space are a year
+        ("2024 jan 5 25", [("jan 5 25", date(year=2025, month=1, day=5))]),
         # "sat" is a verb unless punctuation marks it as a weekday
         ("we sat 2 jan 2024", [("2 jan 2024", date(year=2024, month=1, day=2))]),
         # A bare number before a possessive month counts items, not days
@@ -896,6 +980,11 @@ def test_find_dates_followed_by_time(
                 ("2020-01-01", date(year=2020, month=1, day=1)),
                 ("2023-01-01", date(year=2023, month=1, day=1)),
             ],
+        ),
+        # A separate number after the date does not start a range
+        (
+            "3 days from 2024-02-01-2",
+            [("3 days from 2024-02-01", date(year=2024, month=2, day=4))],
         ),
         # A half year inside a sentence
         ("revenue rose in H1 2024.", [("H1 2024", date(year=2024, month=1, day=1))]),

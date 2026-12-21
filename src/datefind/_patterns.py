@@ -97,14 +97,87 @@ PERIOD_MODIFIER = "|".join(PERIOD_MODIFIER_OFFSETS)
 # be consumed by numeric patterns like xxf_xxf_xxf.
 START = rf"(?<![0-9]|[0-9]{SEP_CLASS}|[Qq])"
 
-YYYY_MONTH_DD = rf"""
+# START and the end guards treat a number that one separator divides from a date as part of the
+# date's text, because text such as "2_03-04-2025" has more than one reading. A date with a
+# four-digit year first has one reading, so the guards below let a separate number sit beside it
+# ("tax_2_2024-02-01_3"), unless the numbers together read as something else.
+
+# Every year-first pattern fails without this too. Checking it first keeps the scan fast.
+_AT_FOUR_DIGIT_YEAR = rf"(?={YYYY})"
+_NUMBER_BEFORE = rf"(?<=[0-9]{SEP_CLASS})"
+_SHORT_NUMBER = r"\d{1,3}(?!\d)"
+# Only one separator used throughout marks the numbers as one date. Others belong to the text
+# around them ("2024-02, 10:30", "3 4 2025:10:30").
+_DATE_SEPARATOR_GROUP = r"(?P<date_separator>[-/._\x20])"
+# A "." or space both inside and beside the date makes a version number ("2024.1.2.3") or a list
+# of numbers ("2024 10 12 15").
+_NOT_LIST_BEFORE = r"(?:(?<=[-/_])|(?<!(?P=date_separator)))"
+# After a space, a number before ":" is an hour ("2024 02 01:30"), and one with a decimal or a
+# thousands group is an amount ("2024 Feb 1,500 sold"). A zero-padded number is not an amount.
+_NOT_TIME_OR_AMOUNT = r"(?!(?<=\x20\d{1,2}):|(?<=\x20[1-9]\d?)(?:\.\d(?!\d)|[.,]\d{3}(?!\d)))"
+_NOT_LIST_AFTER = rf"(?:(?=[-/_])|(?!(?P=date_separator)){_NOT_TIME_OR_AMOUNT})"
+# A range of days ("2024 Jan 5-10", "2024/1/5-10") gives no date. As in _DAY_RANGE_END, a hyphen
+# before the day or a zero-padded day makes the hyphen after it a separator instead. A number
+# with fewer digits ("2024.02.15-2") or more parts ("15-14.30", "28-2/3") is not the range's end.
+_NOT_DAY_RANGE = (
+    r"(?!(?:(?<=[^-\d][1-9])-[1-9]\d?|(?<=[^-\d][1-3]\d)-[1-3]\d)"
+    rf"(?!\d|[-/.:]\d){_NOT_BEFORE_MONTH_NAME})"
+)
+# The year may end an earlier date ("01-02-2024-02-01"). An earlier date that has its own year
+# first ("2024-01-02-2024-02-01") does not need this one.
+# A lookbehind matches from right to left, so it captures the last separator before it compares
+# the others.
+_YEAR_NOT_END_OF_DATE_BEFORE = (
+    r"(?<!(?<!\d|\d{4}(?P=earlier_separator))\d{1,2}(?P=earlier_separator)\d{1,2}"
+    r"(?P<earlier_separator>[-/.]|_(?=\d{4}_)))"
+)
+# The month and day may start a date that ends in a later year ("2024-02-01-02-2024")
+_NOT_START_OF_DATE_AFTER = r"(?!(?P=date_separator)\d{1,2}(?P=date_separator)\d{4}(?!\d))"
+_COMPACT_YEAR_FIRST_DATE = rf"(?:{YYYY_NARROW})(?:(?:{MM})(?:{DD})|(?:{DD})(?:{MM}))(?!\d)"
+_SEPARATED_YEAR_FIRST_DATE = (
+    rf"(?:{YYYY}){_DATE_SEPARATOR_GROUP}\d{{1,2}}(?P=date_separator)\d{{1,2}}(?!\d)"
+)
+_SEPARATED_YEAR_FIRST_START = rf"""(?:
     {START}
+    |{_NUMBER_BEFORE}(?={_SEPARATED_YEAR_FIRST_DATE})
+        {_NOT_LIST_BEFORE}{_YEAR_NOT_END_OF_DATE_BEFORE}
+)"""
+# Four or more digits that are not a time or a date belong to a longer number
+# ("2024-05-12 1430").
+_SEPARATED_YEAR_FIRST_END = rf"""(?:
+    {_NUMERIC_DATE_END}
+    |(?<=\d{{4}}(?P=date_separator)\d{{1,2}}{_DATE_SEPARATOR_GROUP}\d{{1,2}})
+        {_NOT_LIST_AFTER}{_NOT_DAY_RANGE}{_NOT_START_OF_DATE_AFTER}
+        (?={SEP_CLASS}(?:{_SHORT_NUMBER}|{_SEPARATED_YEAR_FIRST_DATE}|{_COMPACT_YEAR_FIRST_DATE}))
+)"""
+# A "." beside a digit run makes a decimal ("0.20240201"). Two joined runs, as in
+# "20240512-20240513", are a range of numbers.
+_COMPACT_YEAR_FIRST_START = rf"""(?:
+    {START}
+    |{_NUMBER_BEFORE}(?<!\.|(?<!\d){_COMPACT_YEAR_FIRST_DATE}{SEP_CLASS})
+)"""
+_COMPACT_YEAR_FIRST_END = rf"""(?:
+    {_NUMERIC_DATE_END}
+    |(?!\.)(?={SEP_CLASS}(?:{_SHORT_NUMBER}|{_SEPARATED_YEAR_FIRST_DATE}))
+)"""
+# A month name marks its date whatever the separators are, but in a list of words and numbers
+# ("sold 5 2024 Jan 5 10") the numbers beside it have no clear owner, and two digits after a
+# space are a year ("2024 jan 5 25"). A number before minutes is an hour ("2024 Feb,10:30").
+_YEAR_MONTH_NAME_START = rf"(?:{START}|{_NUMBER_BEFORE}(?<!\x20){_YEAR_NOT_END_OF_DATE_BEFORE})"
+_YEAR_MONTH_NAME_END = rf"""(?:
+    {END}
+    |(?!\x20|:[0-5]\d){_NOT_TIME_OR_AMOUNT}{_NOT_DAY_RANGE}(?={SEP_CLASS}{_SHORT_NUMBER})
+)"""
+
+YYYY_MONTH_DD = rf"""
+    {_AT_FOUR_DIGIT_YEAR}
+    {_YEAR_MONTH_NAME_START}
     {YEAR_GROUP}
     {SEP_CHARS_REGEX}
     {MONTH_NAME_GROUP}
     {SEP_CHARS_REGEX}
     {DAY_OR_ORDINAL_DAY_GROUP}
-    {END}
+    {_YEAR_MONTH_NAME_END}
 """
 DD_MONTH_YYYY = rf"""
     {START}
@@ -446,7 +519,7 @@ def _numeric_pattern(
 ) -> str:
     """Join numeric date parts in the given order, either all adjacent or all separated.
 
-    Mixing adjacent and separated parts is rejected so a run like "3, 2024" is not split into 3/20/24. Parts divided by / - or . take the year from `parts`; a digit run, or parts divided only by other separators such as spaces, take `narrow_year`. Parts divided by a mix of both ("12/25, 2024") need a year from 1900 to 2099.
+    Mixing adjacent and separated parts is rejected so a run like "3, 2024" is not split into 3/20/24. Parts divided by / - or . take the year from `parts`; a digit run, or parts divided only by other separators such as spaces, take `narrow_year`. Parts divided by a mix of both ("12/25, 2024") need a year from 1900 to 2099. A date with a four-digit year first can have a separate number beside it.
 
     Args:
         order: The date part names ("year", "month", "day"), in text order.
@@ -462,15 +535,31 @@ def _numeric_pattern(
     def join(separator: str, fragments: dict[str, str]) -> str:
         return separator.join(fragments[part] for part in order)
 
-    alternatives = [
-        *([join("", narrow_parts)] if include_compact else []),
+    compact = join("", narrow_parts)
+    separated = [
         join(YEAR_MARKING_SEPARATOR, parts),
         join(MIXED_SEPARATOR, parts | {"year": YEAR_NARROW_GROUP}),
     ]
     # A two-digit year after mixed separators is another number ("3.8, 10", "pages 3-8, 10")
     if narrow_year != YEAR_NARROW_GROUP:
-        alternatives.append(join(REQUIRED_SEPARATOR, narrow_parts))
-    return f"{START}(?:{'|'.join(alternatives)}){_NUMERIC_DATE_END}"
+        separated.append(join(REQUIRED_SEPARATOR, narrow_parts))
+    if order[0] != "year" or parts["year"] != YEAR_GROUP:
+        alternatives = [compact, *separated] if include_compact else separated
+        return f"{START}(?:{'|'.join(alternatives)}){_NUMERIC_DATE_END}"
+
+    alternatives = [
+        f"{_SEPARATED_YEAR_FIRST_START}(?:{'|'.join(separated)}){_SEPARATED_YEAR_FIRST_END}"
+    ]
+    if include_compact:
+        # A run shorter than 8 digits, possible only with flexible parts, is too weak a date to
+        # sit beside another number
+        before, after = (
+            (_COMPACT_YEAR_FIRST_START, _COMPACT_YEAR_FIRST_END)
+            if parts == _STRICT_PARTS
+            else (START, _NUMERIC_DATE_END)
+        )
+        alternatives.insert(0, f"{before}{compact}{after}")
+    return f"{_AT_FOUR_DIGIT_YEAR}(?:{'|'.join(alternatives)})"
 
 
 def _year_month_pattern(*, year_first: bool, include_compact: bool) -> str:
